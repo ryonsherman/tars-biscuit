@@ -29,6 +29,7 @@ const (
 	WAKE    = "/run/techo5/force_wake"
 	LISTEN  = "/run/techo5/tars_listening"
 	ALERT   = "/run/techo5/has_alert"
+	PLAY    = "/run/techo5/play_pcm"
 	STANDBY = "/data/media/0/echo_dot_deploy/offline_pack/ack_standby.wav"
 
 	CODE_VOLUP   = 115
@@ -52,8 +53,9 @@ var (
 	streamIn  io.WriteCloser
 	streamGen int
 
-	pipMu   sync.Mutex
-	pipData []byte
+	pipMu        sync.Mutex
+	pipData      []byte
+	replyPlaying bool
 
 	rootPips map[string][]byte
 )
@@ -296,6 +298,15 @@ func feedLoop(gen int) {
 		if _, e := in.Write(buf); e != nil {
 			return
 		}
+		pipMu.Lock()
+		done := replyPlaying && len(pipData) == 0
+		if done {
+			replyPlaying = false
+		}
+		pipMu.Unlock()
+		if done {
+			os.Remove(PLAY)
+		}
 	}
 }
 func playPip(name string) {
@@ -306,6 +317,57 @@ func playPip(name string) {
 	pipMu.Lock()
 	pipData = b
 	pipMu.Unlock()
+}
+
+func speaking() bool {
+	pipMu.Lock()
+	defer pipMu.Unlock()
+	return replyPlaying
+}
+func stopReply() {
+	pipMu.Lock()
+	pipData = nil
+	replyPlaying = false
+	pipMu.Unlock()
+	os.Remove(PLAY)
+}
+
+// replyWatcher streams a raw 48k stereo S16 PCM file (path in PLAY) through the resident stream,
+// pop-free; removes PLAY once drained so tars-loop knows the reply finished.
+func replyWatcher() {
+	for {
+		time.Sleep(80 * time.Millisecond)
+		if !exists(PLAY) {
+			continue
+		}
+		pipMu.Lock()
+		busy := replyPlaying
+		pipMu.Unlock()
+		if busy {
+			continue
+		}
+		b, e := os.ReadFile(PLAY)
+		if e != nil {
+			time.Sleep(150 * time.Millisecond)
+			continue
+		}
+		p := strings.TrimSpace(string(b))
+		if p == "" {
+			time.Sleep(150 * time.Millisecond)
+			continue
+		}
+		data, e := os.ReadFile(p)
+		if e != nil || len(data) == 0 {
+			logf("reply: bad %q", p)
+			os.Remove(PLAY)
+			continue
+		}
+		pipMu.Lock()
+		pipData = data
+		replyPlaying = true
+		pipMu.Unlock()
+		logf("reply play %s (%d bytes)", p, len(data))
+	}
 }
 
 // release hw:0,23 for echod voice (TARS speech / wake); re-open after
@@ -368,7 +430,7 @@ func toggleMute() {
 	os.Remove(WAKE)
 	os.Remove(LISTEN)
 	os.Remove(LOCK)
-	run("pkill", "-f", "echod tools voice")
+	stopReply()
 	os.WriteFile(MUTED, []byte("1"), 0644)
 	cancelLed()
 	writeFrame(solid(0xcc, 0, 0))
@@ -383,20 +445,24 @@ func doAction() {
 		logf("action: muted, noop")
 		return
 	}
-	if exists(LISTEN) || exists(WAKE) || exists(LOCK) {
+	if speaking() || exists(LOCK) {
+		stopReply()
+		os.Remove(LOCK)
 		os.Remove(WAKE)
 		os.Remove(LISTEN)
-		os.Remove(LOCK)
-		run("pkill", "-f", "echod tools voice")
 		playPip("mute_on")
 		cancelLed()
 		ledOff()
-		logf("action: cancel")
+		logf("action: cancel speech")
+		return
+	}
+	if exists(LISTEN) || exists(WAKE) {
+		logf("action: already listening, ignore")
 		return
 	}
 	os.WriteFile(LISTEN, []byte("1"), 0644)
 	mu.Lock()
-	ledUntil = time.Now().Add(5 * time.Second)
+	ledUntil = time.Now().Add(12 * time.Second)
 	mu.Unlock()
 	os.WriteFile(OVR, []byte("1"), 0644)
 	writeFrame(solid(0, 0xff, 0xff))
@@ -494,6 +560,7 @@ func main() {
 	go ledRestorer()
 	go routeKeeper()
 	go handoffWatcher()
+	go replyWatcher()
 	go func() {
 		for {
 			time.Sleep(2 * time.Second)
