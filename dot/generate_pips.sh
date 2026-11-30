@@ -5,8 +5,8 @@
 set -e
 P=/data/techo5-linux/pips
 mkdir -p "$P"
-sox -n -r 48000 -c 2 -b 16 "$P/vol_pip.wav"    synth 0.080 sine 520 fade 0.005 0.080 0.020 pad 0.06 0.05 gain -n -1
-sox -n -r 48000 -c 2 -b 16 "$P/mute_on.wav"    synth 0.05 sine 520 synth 0.06 sine 380 fade 0.005 0.1 0.01 pad 0.06 0.05 gain -n -1
-sox -n -r 48000 -c 2 -b 16 "$P/mute_off.wav"   synth 0.05 sine 380 synth 0.06 sine 520 fade 0.005 0.1 0.01 pad 0.06 0.05 gain -n -1
-sox -n -r 48000 -c 2 -b 16 "$P/wake_chime.wav" synth 0.045 sine 480 synth 0.045 sine 640 fade 0.005 0.08 0.01 pad 0.06 0.05 gain -n -1
+sox -n -r 48000 -c 2 -b 16 "$P/vol_pip.wav"    synth 0.35 sine 520                  fade 0.01 0.35 0.05 pad 0.10 0.05 gain -n -1
+sox -n -r 48000 -c 2 -b 16 "$P/mute_on.wav"    synth 0.18 sine 520 synth 0.18 sine 380 fade 0.01 0.34 0.04 pad 0.10 0.05 gain -n -1
+sox -n -r 48000 -c 2 -b 16 "$P/mute_off.wav"   synth 0.18 sine 380 synth 0.18 sine 520 fade 0.01 0.34 0.04 pad 0.10 0.05 gain -n -1
+sox -n -r 48000 -c 2 -b 16 "$P/wake_chime.wav" synth 0.18 sine 480 synth 0.18 sine 640 fade 0.01 0.34 0.04 pad 0.10 0.05 gain -n -1
 echo "pips written to $P"

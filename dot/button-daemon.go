@@ -78,7 +78,7 @@ func arcStr(step int) string {
 	}
 	s := ""
 	for seg := 0; seg < 12; seg++ {
-		if seg >= 12-step {
+		if seg < step {
 			s += "ffffff"
 		} else {
 			s += "000000"
@@ -128,7 +128,7 @@ func applyVol(step int) {
 	run(AMX, "-c", "0", "sset", "PCM", fmt.Sprintf("%d%%", pct(step)))
 	showArc(step)
 	if !exists(LOCK) {
-		go aplay(PIPS + "/vol_pip.wav")
+		go voice(PIPS + "/vol_pip.wav")
 	}
 	logf("vol step=%d pct=%d", step, pct(step))
 }
@@ -165,14 +165,14 @@ func toggleMute() {
 		os.Remove(MUTED)
 		restoreLED()
 		if !exists(LOCK) {
-			go aplay(PIPS + "/mute_off.wav")
+			go voice(PIPS + "/mute_off.wav")
 		}
 		logf("mute=off")
 	} else {
 		os.WriteFile(MUTED, []byte("1"), 0644)
 		writeFrame(solid(0xcc, 0, 0))
 		if !exists(LOCK) {
-			go aplay(PIPS + "/mute_on.wav")
+			go voice(PIPS + "/mute_on.wav")
 		}
 		logf("mute=on")
 	}
@@ -187,7 +187,7 @@ func shortAction() {
 	writeFrame(solid(0, 0xff, 0xff))
 	os.WriteFile(WAKE, []byte("1"), 0644)
 	if !exists(LOCK) {
-		go aplay(PIPS + "/wake_chime.wav")
+		go voice(PIPS + "/wake_chime.wav")
 	}
 	mu.Lock()
 	ledUntil = time.Now().Add(1200 * time.Millisecond)
