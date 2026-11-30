@@ -402,6 +402,21 @@ PLAIN_GREETING_RE = re.compile(
     re.IGNORECASE,
 )
 
+TIME_QUERY_RE = re.compile(
+    r"\b(?:what(?:'?s| is)?\s+the\s+time|what\s+time\s+is\s+it|"
+    r"current\s+time|tell\s+me\s+the\s+time|what\s+time\s+do\s+(?:you|we)\s+have)\b",
+    re.IGNORECASE,
+)
+
+DATE_QUERY_RE = re.compile(
+    r"\b(?:what(?:'?s| is)?\s+the\s+date|what\s+day\s+is\s+it|"
+    r"what(?:'?s| is)?\s+today|tell\s+me\s+the\s+date|what\s+is\s+the\s+day)\b",
+    re.IGNORECASE,
+)
+
+HUMOR_QUERY_RE = re.compile(r"\bhumor\s+(?:level|setting)\b", re.IGNORECASE)
+HONESTY_QUERY_RE = re.compile(r"\bhonesty\s+(?:level|setting)\b", re.IGNORECASE)
+
 
 def build_system_prompt(
     name: str,
@@ -2850,6 +2865,24 @@ async def run_chat(
         elif PLAIN_GREETING_RE.match(req.text.strip()):
             # Deterministic greeting short-circuit: skip the LLM entirely.
             reply = f"Yes, {name}."
+            cue = False
+            llm_ms = 0.0
+        elif TIME_QUERY_RE.search(req.text or ""):
+            now = datetime.now().astimezone()
+            reply = f"It is {now.strftime('%I:%M %p').lstrip('0')}, {name}."
+            cue = False
+            llm_ms = 0.0
+        elif DATE_QUERY_RE.search(req.text or ""):
+            now = datetime.now().astimezone()
+            reply = f"Today is {now.strftime('%A, %B %-d')}."
+            cue = False
+            llm_ms = 0.0
+        elif HUMOR_QUERY_RE.search(req.text or ""):
+            reply = f"My humor is set to {traits['humor']}."
+            cue = False
+            llm_ms = 0.0
+        elif HONESTY_QUERY_RE.search(req.text or ""):
+            reply = f"My honesty is set to {traits['honesty']}."
             cue = False
             llm_ms = 0.0
         else:

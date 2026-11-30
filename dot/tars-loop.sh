@@ -41,12 +41,12 @@ while :; do
   RMS=$(sox "$W" -n sinc 300-3400 stat 2>&1 | awk '/RMS .*amplitude/{print $3}')
   say "rms=$RMS fw=$fw"
   if [ "$fw" = 1 ]; then
-    if awk -v r="$RMS" "BEGIN{exit (r+0 < 0.0010)?0:1}"; then say "force_wake: silence"; rm -f "$OVR" /run/techo5/tars_listening; led off; sleep 0.2; continue; fi
+    if awk -v r="$RMS" "BEGIN{exit (r+0 < 0.0004)?0:1}"; then say "force_wake: silence"; rm -f "$OVR" /run/techo5/tars_listening; led off; sleep 0.2; continue; fi
   else
     if awk -v r="$RMS" "BEGIN{exit (r+0 < $GATE)?0:1}"; then idle=$((idle+1)); sleep 0.2; continue; fi
   fi
   idle=0
-  if awk -v r="$RMS" "BEGIN{exit (r+0 < 0.0015)?0:1}"; then cp "$W" "$U2"; else sox "$W" norm -6 "$U2" 2>/dev/null; fi
+  sox "$W" "$U2" silence 1 0.10 1.0% 1 0.5 1.0% norm -6 2>/dev/null
   [ -s "$U2" ] || cp "$W" "$U2"
   T=$(curl -s --max-time 25 -F "audio=@$U2" "$SRV/stt" | sed -n 's/.*"transcript":"\([^"]*\)".*/\1/p')
   L=$(printf '%s' "$T" | tr 'A-Z' 'a-z')
@@ -72,7 +72,7 @@ while :; do
     RV=$(sox "$W2" -n sinc 300-3400 stat 2>&1 | awk '/RMS .*amplitude/{print $3}')
     say "followup rms=$RV"
     if awk -v r="$RV" "BEGIN{exit (r+0 < 0.0020)?0:1}"; then say "followup: silence"; rm -f "$OVR" /run/techo5/tars_listening; led off; sleep 0.2; continue; fi
-    if awk -v r="$RV" "BEGIN{exit (r+0 < 0.0015)?0:1}"; then cp "$W2" "$U3"; else sox "$W2" norm -6 "$U3" 2>/dev/null; fi
+    sox "$W2" "$U3" silence 1 0.10 1.0% 1 0.5 1.0% norm -6 2>/dev/null
     [ -s "$U3" ] || cp "$W2" "$U3"
     QARG="$U3"
   fi

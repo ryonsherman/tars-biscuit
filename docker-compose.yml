@@ -20,7 +20,7 @@ name: tars-voice
 
 x-ollama-env: &ollama-env
   OLLAMA_HOST: "0.0.0.0:11434"
-  OLLAMA_KEEP_ALIVE: "30m"
+  OLLAMA_KEEP_ALIVE: "-1"
   OLLAMA_NUM_PARALLEL: "1"
   OLLAMA_MAX_LOADED_MODELS: "1"
 
@@ -92,7 +92,7 @@ services:
     environment:
       OLLAMA_BASE_URL: "http://ollama:11434"
       OLLAMA_MODEL: "tars"
-      OLLAMA_KEEP_ALIVE: "30m"
+      OLLAMA_KEEP_ALIVE: "-1"
       VOICE_DIR: "/app/voice"
       TTS_REFERENCE: "/app/voice/tars_reference.wav"
       TTS_CACHE_DIR: "/app/voice/cache"
