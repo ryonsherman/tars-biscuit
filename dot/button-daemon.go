@@ -392,13 +392,14 @@ func doAction() {
 		return
 	}
 	os.WriteFile(LISTEN, []byte("1"), 0644)
-	os.WriteFile(WAKE, []byte("1"), 0644)
 	mu.Lock()
-	ledUntil = time.Time{}
+	ledUntil = time.Now().Add(5 * time.Second)
 	mu.Unlock()
 	os.WriteFile(OVR, []byte("1"), 0644)
 	writeFrame(solid(0, 0xff, 0xff))
 	playPip("wake_chime")
+	time.Sleep(140 * time.Millisecond)
+	os.WriteFile(WAKE, []byte("1"), 0644)
 	logf("action=wake")
 	go func() {
 		time.Sleep(6 * time.Second)
