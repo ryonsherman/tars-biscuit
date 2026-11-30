@@ -1,0 +1,3 @@
+#!/bin/sh
+# TECHO5 runs this (backgrounded) at the end of boot.sh if executable.
+/data/techo5-linux/start_tars_boot.sh

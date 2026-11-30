@@ -1,0 +1,20 @@
+# AMD GPU overlay for Linux workstations.
+# Selected automatically by scripts/up.sh, or explicitly:
+#   docker compose -f docker-compose.yml -f docker-compose.amd.yml up -d --build
+#
+# The 680M is an integrated RDNA2 GPU. Ollama reports it as gfx1030 when
+# HSA_OVERRIDE_GFX_VERSION=10.3.0 is set, and requires OLLAMA_IGPU_ENABLE=1
+# or it drops the iGPU and silently runs on CPU.
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE_AMD:-ollama/ollama:rocm}
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    environment:
+      OLLAMA_IGPU_ENABLE: "1"
+      HSA_OVERRIDE_GFX_VERSION: "${HSA_OVERRIDE_GFX_VERSION:-10.3.0}"
+      ROCR_VISIBLE_DEVICES: "0"
+
+  ollama-init:
+    image: ${OLLAMA_IMAGE_AMD:-ollama/ollama:rocm}

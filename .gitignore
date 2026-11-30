@@ -1,0 +1,35 @@
+# --- secrets ---
+.env
+.env.*
+!.env.example
+*id_ed25519*
+*.pem
+*.key
+authorized_keys
+known_hosts
+*.db
+*.sqlite*
+# --- large / private data & media ---
+data/
+models/
+voice/
+dist/
+__pycache__/
+.venv/
+fireos_snapshot/
+backup/
+*.wav
+*.ogg
+*.onnx
+*.gguf
+*.img
+*.bin
+*.tar*
+*.gz
+*.zip
+# --- compiled binaries ---
+button-daemon-bin
+tars-satellite
+# --- os / editor ---
+.DS_Store
+*.log

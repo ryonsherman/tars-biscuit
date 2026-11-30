@@ -1,0 +1,23 @@
+FROM /models/tars-qwen3-4b-v2-q4_k_m.gguf
+
+# Qwen3 ChatML (Go-template equivalent of the GGUF's embedded Jinja template).
+# Ollama does not execute Jinja templates; this is the minimal exact ChatML
+# rendering for system/user/assistant turns used by this stack.
+TEMPLATE """{{ if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ range .Messages }}{{ if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ .Content }}<|im_end|>
+{{ end }}{{ end }}<|im_start|>assistant
+"""
+
+PARAMETER temperature 0.65
+PARAMETER top_p 0.9
+PARAMETER repeat_penalty 1.05
+PARAMETER num_ctx 8192
+PARAMETER num_predict 300
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
+
+SYSTEM """You are TARS. [SPEAKER: Admin | ROLE: admin | HUMOR: 75 | HONESTY: 90 | VERBOSITY: 25 | CUE_LIGHT: ON]"""
