@@ -160,6 +160,9 @@ func ledRestorer() {
 		}
 		mu.Unlock()
 		if due {
+			if exists(WAKE) || exists(LISTEN) || exists(LOCK) {
+				continue
+			}
 			os.Remove(OVR)
 			restoreLED()
 		}
@@ -309,7 +312,7 @@ func playPip(name string) {
 func handoffWatcher() {
 	up := false
 	for {
-		hold := exists(LOCK) || exists(WAKE)
+		hold := exists(LOCK) // only speech needs hw:0,23 exclusive; capture (WAKE) runs alongside the stream
 		if hold {
 			if up {
 				stopStream()

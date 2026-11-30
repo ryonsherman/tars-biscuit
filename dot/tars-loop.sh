@@ -33,7 +33,7 @@ while :; do
   echod tools mic -t "$SECS" --raw "$R" >/dev/null 2>&1
   sox -t raw -e signed-integer -b 24 -c 9 -r 16000 "$R" -c 1 -b 16 -e signed-integer "$W" 2>/dev/null
   rm -f /run/techo5/tars_listening
-  [ -s "$W" ] || { sleep 0.3; [ "$fw" = 1 ] && endfw; continue; }
+  [ -s "$W" ] || { sleep 0.3; continue; }
   RMS=$(sox "$W" -n sinc 300-3400 stat 2>&1 | awk '/RMS .*amplitude/{print $3}')
   if awk -v r="$RMS" "BEGIN{exit (r+0 < $GATE)?0:1}"; then
     idle=$((idle+1))
@@ -45,16 +45,18 @@ while :; do
         rm -f /run/techo5/has_alert
       fi
     fi
-    sleep 0.2; [ "$fw" = 1 ] && endfw; continue
+    sleep 0.2; continue
   fi
   idle=0
   T=$(curl -s --max-time 20 -F "audio=@$W" "$SRV/stt" | sed -n 's/.*"transcript":"\([^"]*\)".*/\1/p')
   L=$(printf '%s' "$T" | tr 'A-Z' 'a-z')
   [ -n "$T" ] && say "heard: $T"
-  case "$L" in
-    *tars*|*taws*|*tarz*|*tarse*|*toes*|*tows*|*tose*|*tors*|*torus*|*haitars*|*hey*tar*) ;;
-    *) sleep 0.15; [ "$fw" = 1 ] && endfw; continue ;;
-  esac
+  if [ "$fw" != 1 ]; then
+    case "$L" in
+      *tars*|*taws*|*tarz*|*tarse*|*toes*|*tows*|*tose*|*tors*|*torus*|*haitars*|*hey*tar*) ;;
+      *) sleep 0.15; continue ;;
+    esac
+  fi
   say "WAKE: $T"
   touch /run/techo5/tars_playing.lock
   led all 00ffff
