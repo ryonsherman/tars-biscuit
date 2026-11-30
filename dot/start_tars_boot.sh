@@ -1,15 +1,24 @@
 #!/bin/sh
-# Rescue-proof TARS boot takeover. Waits for TECHO5 to commit the slot ("healthy") so TECHO5-TRIES is reset
-# to 0 BEFORE freeing audio from echod — never cuts echod before the health check, so never triggers rescue.
+# Rescue-proof TARS boot takeover. Waits for TECHO5 "healthy; slot committed" (tries reset to 0) BEFORE
+# freeing audio from echod. If the marker never appears, exit WITHOUT touching hold (never risk rescue).
 LOG=/data/techo5-linux/tars-boot.log
 echo "$(date) start_tars_boot: waiting for TECHO5 healthy marker" >> "$LOG"
+healthy=0
+# Fast path: the on-disk try-counter already says the boot was committed healthy (persists across the boot).
+if dd if=/dev/mmcblk0p8 bs=512 skip=14 count=1 2>/dev/null | tr -d '\000' | grep -q "TECHO5-TRIES 0 healthy"; then
+  echo "$(date) already healthy (misc try-counter); taking over" >> "$LOG"; healthy=1
+fi
 i=0
-while [ $i -lt 90 ]; do
+while [ "$healthy" -ne 1 ] && [ $i -lt 90 ]; do
   if dmesg 2>/dev/null | grep -q "techo5-dot boot: healthy; slot committed"; then
-    echo "$(date) healthy seen; taking over audio" >> "$LOG"; break
+    echo "$(date) healthy seen (dmesg); taking over audio" >> "$LOG"; healthy=1; break
   fi
   sleep 5; i=$((i+1))
 done
+if [ "$healthy" -ne 1 ]; then
+  echo "$(date) NOT healthy after wait; leaving echod+watchdog untouched; exit" >> "$LOG"
+  exit 1
+fi
 touch /run/techo5/hold
 killall echod 2>/dev/null
 sleep 1

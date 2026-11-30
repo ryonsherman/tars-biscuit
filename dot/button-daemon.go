@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,14 +34,15 @@ const (
 	CODE_VOLDOWN = 114
 	CODE_MUTE    = 113
 	CODE_ACTION  = 138
-)
 
-// perceptual curve: step 1..12 -> PCM percent
-var volTable = []int{0, 45, 53, 60, 66, 72, 77, 82, 87, 91, 96, 100}
+	DEV_KEYS    = "keys"     // volume up/down
+	DEV_MTPKPD  = "mtk-kpd"  // mute / action
+)
 
 var (
 	mu       sync.Mutex
 	ledUntil time.Time
+	playMu   sync.Mutex
 )
 
 func logf(f string, a ...interface{}) {
@@ -54,15 +56,29 @@ func logf(f string, a ...interface{}) {
 func run(n string, a ...string) { exec.Command(n, a...).Run() }
 func echod(a ...string)       { run(ECH, append([]string{"tools"}, a...)...) }
 func voice(w string)          { echod("voice", w) }
-func aplay(w string)          { run(APLAY, "-q", "-D", "hw:0,23", w) }
-func exists(p string) bool    { _, e := os.Stat(p); return e == nil }
+func aplay(w string) {
+	playMu.Lock()
+	defer playMu.Unlock()
+	run(APLAY, "-q", "-D", "plughw:0,23", w)
+}
+func exists(p string) bool { _, e := os.Stat(p); return e == nil }
+
+var volTable = []int{0, 45, 53, 60, 66, 72, 77, 82, 87, 91, 96, 100}
 
 func writeFrame(s string) { os.WriteFile(FRAME, []byte(s), 0644) }
 func solid(r, g, b byte) string { return strings.Repeat(fmt.Sprintf("%02x%02x%02x", r, g, b), 12) }
 func arcStr(step int) string {
+	// IS31FL3236 segments 0..11 run CCW relative to the + / - buttons;
+	// fill from the high end so pressing Volume Up grows the arc toward "+".
+	if step < 0 {
+		step = 0
+	}
+	if step > 12 {
+		step = 12
+	}
 	s := ""
-	for i := 0; i < 12; i++ {
-		if i < step {
+	for seg := 0; seg < 12; seg++ {
+		if seg >= 12-step {
 			s += "ffffff"
 		} else {
 			s += "000000"
@@ -90,7 +106,6 @@ func pct(step int) int {
 	}
 	return volTable[step-1]
 }
-
 func restoreLED() {
 	if exists(MUTED) {
 		writeFrame(solid(0xcc, 0, 0))
@@ -179,70 +194,105 @@ func shortAction() {
 	mu.Unlock()
 	logf("action=wake")
 }
-func cancelAction() { run("pkill", "-f", "echod tools voice"); ledOff(); logf("action=cancel") }
-func longAction()   { go voice(STANDBY); logf("action=standby") }
+func cancelAction() {
+	run("pkill", "-f", "echod tools voice")
+	os.Remove(LOCK)
+	ledOff()
+	logf("action=cancel")
+}
+func longAction() { go voice(STANDBY); logf("action=standby") }
 
-func readDev(path string) {
-	f, err := os.Open(path)
-	if err != nil {
-		logf("open %s: %v", path, err)
-		return
+// findDev returns /dev/input/eventN whose /sys .../device/name == want.
+func findDev(want string) string {
+	paths, _ := filepath.Glob("/sys/class/input/event*/device/name")
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if strings.TrimSpace(string(b)) == want {
+			// p = /sys/class/input/eventN/device/name
+			parts := strings.Split(p, "/")
+			for _, seg := range parts {
+				if strings.HasPrefix(seg, "event") {
+					return "/dev/input/" + seg
+				}
+			}
+		}
 	}
-	defer f.Close()
-	buf := make([]byte, 16)
+	return ""
+}
+
+func readDevByName(want string) {
 	var pressAt time.Time
 	var pressed bool
 	for {
-		if _, err := io.ReadFull(f, buf); err != nil {
-			time.Sleep(300 * time.Millisecond)
+		path := findDev(want)
+		if path == "" {
+			time.Sleep(1 * time.Second)
 			continue
 		}
-		typ := binary.LittleEndian.Uint16(buf[8:10])
-		code := int(binary.LittleEndian.Uint16(buf[10:12]))
-		val := int32(binary.LittleEndian.Uint32(buf[12:16]))
-		if typ != 1 {
+		f, err := os.Open(path)
+		if err != nil {
+			logf("open %s(%s): %v", want, path, err)
+			time.Sleep(500 * time.Millisecond)
 			continue
 		}
-		if val == 1 && (code == CODE_VOLUP || code == CODE_VOLDOWN || code == CODE_MUTE || code == CODE_ACTION) {
-			logf("KEY dev=%s code=%d val=%d", path, code, val)
-		}
-		if val != 1 && val != 2 {
-			if code == CODE_ACTION && val == 0 && pressed {
-				pressed = false
-				dur := time.Since(pressAt)
-				isDouble := !lastActRelease.IsZero() && pressAt.Sub(lastActRelease) < 500*time.Millisecond
-				lastActRelease = time.Now()
-				switch {
-				case dur >= 3*time.Second:
-					longAction()
-				case isDouble:
-					cancelAction()
-				default:
-					shortAction()
+		logf("watching %s = %s", want, path)
+		buf := make([]byte, 16)
+		for {
+			if _, err := io.ReadFull(f, buf); err != nil {
+				break // re-find / reopen
+			}
+			typ := binary.LittleEndian.Uint16(buf[8:10])
+			code := int(binary.LittleEndian.Uint16(buf[10:12]))
+			val := int32(binary.LittleEndian.Uint32(buf[12:16]))
+			if typ != 1 {
+				continue
+			}
+			if val == 1 && (code == CODE_VOLUP || code == CODE_VOLDOWN || code == CODE_MUTE || code == CODE_ACTION) {
+				logf("KEY %s code=%d val=%d", want, code, val)
+			}
+			if val != 1 && val != 2 {
+				if code == CODE_ACTION && val == 0 && pressed {
+					pressed = false
+					dur := time.Since(pressAt)
+					isDouble := !lastActRelease.IsZero() && pressAt.Sub(lastActRelease) < 500*time.Millisecond
+					lastActRelease = time.Now()
+					switch {
+					case dur >= 3*time.Second:
+						longAction()
+					case isDouble:
+						cancelAction()
+					default:
+						shortAction()
+					}
+				}
+				continue
+			}
+			switch code {
+			case CODE_VOLUP:
+				volStep(+1)
+			case CODE_VOLDOWN:
+				volStep(-1)
+			case CODE_MUTE:
+				if val == 1 {
+					toggleMute()
+				}
+			case CODE_ACTION:
+				if val == 1 {
+					pressAt = time.Now()
+					pressed = true
 				}
 			}
-			continue
 		}
-		switch code {
-		case CODE_VOLUP:
-			volStep(+1)
-		case CODE_VOLDOWN:
-			volStep(-1)
-		case CODE_MUTE:
-			if val == 1 {
-				toggleMute()
-			}
-		case CODE_ACTION:
-			if val == 1 {
-				pressAt = time.Now()
-				pressed = true
-			}
-		}
+		f.Close()
+		time.Sleep(500 * time.Millisecond)
 	}
 }
 
 func main() {
-	logf("daemon v3 start vol=%d", readVol())
+	logf("daemon v5 start vol=%d", readVol())
 	applyVol(readVol())
 	go ledRestorer()
 	go func() {
@@ -254,6 +304,6 @@ func main() {
 			}
 		}
 	}()
-	go readDev("/dev/input/event1")
-	readDev("/dev/input/event2")
+	go readDevByName(DEV_MTPKPD)
+	readDevByName(DEV_KEYS)
 }

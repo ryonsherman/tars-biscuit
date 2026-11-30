@@ -1355,7 +1355,7 @@ WHISPER_INITIAL_PROMPT = (
     "TARS, Hey TARS, Interstellar, Admin, Sarah, Leo, Maya, "
     "humor, honesty, cue light."
 )
-WHISPER_TARS_FIX_RE = re.compile(r"\b(?:taws|tarz|tarse)\b", re.IGNORECASE)
+WHISPER_TARS_FIX_RE = re.compile(r"\b(?:taws|tarz|tarse|toes|tows|tose|tors|torus)\b", re.IGNORECASE)
 
 WHISPER_NOISE_PHRASES = {
     "",
